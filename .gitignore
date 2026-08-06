@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Astro/Vite generated metadata and caches
+.astro/
+.vite/
+.cache/
+
+# Local environment files (keep documented examples)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Logs and test output
+*.log
+coverage/
+
+# Generated storefront data and optimized image copies
+.generated/
+public/images/
+
+# Editor settings and temporary files
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+dist/

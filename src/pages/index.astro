@@ -1,0 +1,289 @@
+---
+import dashboardJson from "../../.generated/dashboard.json";
+import "../styles/global.css";
+import { productDate } from "../../scripts/scrape/dates";
+import type {
+  DashboardData,
+  Product,
+  ProductDateSource,
+} from "../../scripts/scrape/types";
+
+const dashboard = dashboardJson as DashboardData;
+const latestAvatarCount = 8;
+const latestAvatars = dashboard.creators
+  .flatMap((creator) =>
+    creator.products.flatMap((product) => {
+      const date = productDate(product);
+      return date ? [{ creator, product, date }] : [];
+    }),
+  )
+  .toSorted((left, right) => Date.parse(right.date.value) - Date.parse(left.date.value))
+  .slice(0, latestAvatarCount);
+const basePath = import.meta.env.BASE_URL.endsWith("/")
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+const sourceLabels = {
+  generic: "Website",
+  gumroad: "Gumroad",
+  jinxxy: "Jinxxy",
+  payhip: "Payhip",
+};
+const dateFormatter = new Intl.DateTimeFormat("en", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const timeFormatter = new Intl.DateTimeFormat("en", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
+
+const dateLabels: Record<ProductDateSource, string> = {
+  published: "Released",
+  "first-seen": "First seen",
+  "thumbnail-updated": "Image updated",
+};
+
+function formatDate(date: string): string {
+  return dateFormatter.format(new Date(date));
+}
+
+function localImageUrl(path: string): string {
+  return `${basePath}${path}`;
+}
+
+function productDateText(product: Product): string | undefined {
+  const date = productDate(product);
+  return date ? formatDate(date.value) : undefined;
+}
+
+function dateTooltip(type: ProductDateSource, timestamp: string): string {
+  return `Date (${dateLabels[type]}): ${timestamp}`;
+}
+
+function productDateTooltip(product: Product): string | undefined {
+  const date = productDate(product);
+  return date ? dateTooltip(date.source, date.value) : undefined;
+}
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta
+      name="description"
+      content="A regularly updated dashboard of top VRChat avatar creators and their latest releases."
+    />
+    <meta name="theme-color" content="#090a0f" />
+    <link rel="icon" type="image/svg+xml" href={`${basePath}favicon.svg`} />
+    <title>Top tier avatar creators</title>
+  </head>
+  <body>
+    <main class="mx-auto w-full max-w-[1500px] px-4 py-12 sm:px-6 lg:px-8 lg:py-18">
+      <header class="mb-10 max-w-2xl lg:mb-14">
+        <p class="mb-3 text-xs font-semibold tracking-[0.22em] text-indigo-300 uppercase">
+          TuTi's creator watchlist
+        </p>
+        <h1 class="text-4xl font-semibold tracking-tight text-white sm:text-5xl">
+          Top tier avatar creators
+        </h1>
+        <p class="mt-4 text-base leading-7 text-zinc-400 sm:text-lg">
+          At least for me :) Latest avatars, collected from each creator's storefront.
+        </p>
+      </header>
+
+      <section class="mb-10 overflow-hidden rounded-2xl border border-white/8 bg-ink-900/80 shadow-2xl shadow-black/20 backdrop-blur-sm lg:mb-14" aria-labelledby="latest-avatars-heading">
+        <header class="flex items-end justify-between gap-4 border-b border-white/7 px-5 py-4 sm:px-6">
+          <div>
+            <p class="text-xs font-medium tracking-wide text-indigo-300 uppercase">Across every storefront</p>
+            <h2 id="latest-avatars-heading" class="mt-1 text-xl font-semibold text-white">Latest avatars</h2>
+          </div>
+          <p class="text-xs text-zinc-500">Newest {latestAvatars.length}</p>
+        </header>
+
+        <div class="grid grid-cols-2 gap-px bg-white/7 sm:grid-cols-4 lg:grid-cols-8">
+          {
+            latestAvatars.map(({ creator, product, date }) => (
+              <a
+                href={product.url}
+                target="_blank"
+                rel="noreferrer"
+                class="group min-w-0 bg-ink-900 transition hover:bg-ink-800"
+              >
+                <div class="relative aspect-square overflow-hidden bg-ink-800">
+                  {product.optimizedThumbnail && (
+                    <picture class="block size-full">
+                      <source
+                        srcset={localImageUrl(product.optimizedThumbnail.avif)}
+                        type="image/avif"
+                      />
+                      <img
+                        src={localImageUrl(product.optimizedThumbnail.webp)}
+                        alt={product.name}
+                        width="640"
+                        height="640"
+                        loading="lazy"
+                        class="size-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                      />
+                    </picture>
+                  )}
+                  <span
+                    class="absolute right-2 bottom-2 grid size-10 place-items-center overflow-hidden rounded-full border-2 border-ink-900 bg-ink-800 text-xs font-semibold text-indigo-200 shadow-lg"
+                    title={creator.name}
+                  >
+                    {creator.optimizedProfileImage ? (
+                      <picture class="block size-full">
+                        <source
+                          srcset={localImageUrl(creator.optimizedProfileImage.avif)}
+                          type="image/avif"
+                        />
+                        <img
+                          src={localImageUrl(creator.optimizedProfileImage.webp)}
+                          alt={`${creator.name} profile picture`}
+                          width="192"
+                          height="192"
+                          loading="lazy"
+                          class="size-full object-cover"
+                        />
+                      </picture>
+                    ) : (
+                      creator.name.slice(0, 1).toUpperCase()
+                    )}
+                  </span>
+                </div>
+                <div class="px-3 py-3">
+                  <h3 class="truncate text-sm font-medium text-zinc-200 transition group-hover:text-white">
+                    {product.name}
+                  </h3>
+                  <p
+                    class="mt-1 truncate text-[11px] text-zinc-500"
+                    title={dateTooltip(date.source, date.value)}
+                  >
+                    <time datetime={date.value}>{formatDate(date.value)}</time>
+                  </p>
+                </div>
+              </a>
+            ))
+          }
+        </div>
+      </section>
+
+      <section class="grid grid-cols-1 gap-5 xl:grid-cols-2" aria-label="Avatar creators">
+        {
+          dashboard.creators.map((creator) => (
+            <article class="overflow-hidden rounded-2xl border border-white/8 bg-ink-900/80 shadow-2xl shadow-black/20 backdrop-blur-sm">
+              <header class="flex items-center gap-4 border-b border-white/7 px-5 py-4 sm:px-6">
+                <a
+                  href={creator.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  class="shrink-0 rounded-full"
+                  aria-label={`Open ${creator.name}'s storefront`}
+                >
+                  {creator.optimizedProfileImage ? (
+                    <picture class="block size-14 overflow-hidden rounded-full border border-white/10 bg-ink-800">
+                      <source
+                        srcset={localImageUrl(creator.optimizedProfileImage.avif)}
+                        type="image/avif"
+                      />
+                      <img
+                        src={localImageUrl(creator.optimizedProfileImage.webp)}
+                        alt=""
+                        width="192"
+                        height="192"
+                        loading="lazy"
+                        class="size-full object-cover"
+                      />
+                    </picture>
+                  ) : (
+                    <span class="grid size-14 place-items-center rounded-full border border-white/10 bg-ink-800 text-lg font-semibold text-indigo-200">
+                      {creator.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                </a>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <h2 class="truncate text-lg font-semibold text-white">{creator.name}</h2>
+                    {creator.stale && (
+                      <span class="rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-amber-300 uppercase">
+                        Cached
+                      </span>
+                    )}
+                  </div>
+                  <p class="mt-0.5 text-xs font-medium tracking-wide text-zinc-500 uppercase">
+                    {sourceLabels[creator.source]}
+                  </p>
+                </div>
+                <a
+                  href={creator.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  class="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 text-zinc-400 transition hover:border-indigo-300/50 hover:bg-indigo-400/10 hover:text-indigo-200"
+                  aria-label={`Visit ${creator.name}`}
+                >
+                  <svg viewBox="0 0 20 20" fill="none" class="size-4" aria-hidden="true">
+                    <path d="M7 13 13.5 6.5M8.5 6.5h5v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </a>
+              </header>
+
+              <div class="grid grid-cols-2 gap-px bg-white/7 sm:grid-cols-4">
+                {creator.products.map((product) => (
+                  <a
+                    href={product.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    class="group min-w-0 bg-ink-900 transition hover:bg-ink-800"
+                  >
+                    <div class="aspect-square overflow-hidden bg-ink-800">
+                      {product.optimizedThumbnail && (
+                        <picture class="block size-full">
+                          <source
+                            srcset={localImageUrl(product.optimizedThumbnail.avif)}
+                            type="image/avif"
+                          />
+                          <img
+                            src={localImageUrl(product.optimizedThumbnail.webp)}
+                            alt={product.name}
+                            width="640"
+                            height="640"
+                            loading="lazy"
+                            class="size-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                          />
+                        </picture>
+                      )}
+                    </div>
+                    <div class="px-3 py-3">
+                      <h3 class="truncate text-sm font-medium text-zinc-200 transition group-hover:text-white">
+                        {product.name}
+                      </h3>
+                      {productDateText(product) && (
+                        <p
+                          class="mt-1 text-[11px] text-zinc-500"
+                          title={productDateTooltip(product)}
+                        >
+                          {productDateText(product)}
+                        </p>
+                      )}
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </article>
+          ))
+        }
+      </section>
+
+      <footer class="mt-10 flex flex-col gap-2 border-t border-white/8 pt-6 text-xs text-zinc-600 sm:flex-row sm:items-center sm:justify-between">
+        <p>{dashboard.creators.length} creators · refreshed daily</p>
+        <p>
+          Data generated <time datetime={dashboard.generatedAt}>{timeFormatter.format(new Date(dashboard.generatedAt))} UTC</time>
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>
