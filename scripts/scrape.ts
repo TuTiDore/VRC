@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AsyncWorkerPool } from "./async-workers.js";
 import { mirrorImages } from "./mirror-images.js";
 import { getAdapter, selectAdapter } from "./scrape/adapters/index.js";
 import { mergeCreatorData } from "./scrape/merge.js";
@@ -16,7 +17,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const configPath = resolve(root, "creators.json");
 const outputPath = resolve(root, ".generated/dashboard.json");
 const defaultProductLimit = 4;
-const concurrency = 4;
+const scrapeWorkers = new AsyncWorkerPool(16);
 
 function parseConfig(value: unknown): CreatorConfig[] {
   if (!Array.isArray(value)) throw new Error("creators.json must contain an array");
@@ -51,25 +52,6 @@ async function readCache(): Promise<DashboardData | undefined> {
   }
 }
 
-async function mapConcurrent<T, U>(
-  items: T[],
-  worker: (item: T, index: number) => Promise<U>,
-): Promise<U[]> {
-  const results = new Array<U>(items.length);
-  let nextIndex = 0;
-
-  async function run(): Promise<void> {
-    while (nextIndex < items.length) {
-      const index = nextIndex;
-      nextIndex += 1;
-      results[index] = await worker(items[index], index);
-    }
-  }
-
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, run));
-  return results;
-}
-
 async function scrapeCreator(config: CreatorConfig): Promise<Creator> {
   const profileHtml = await fetchHtml(config.url);
   const productsHtml =
@@ -98,35 +80,59 @@ async function main(): Promise<void> {
   const cache = await readCache();
   const cachedByUrl = new Map(cache?.creators.map((creator) => [creator.url, creator]) ?? []);
   const uncachedFailures: string[] = [];
+  let activeScrapes = 0;
+  let completedScrapes = 0;
 
-  const creators = await mapConcurrent(configs, async (config, index) => {
-    const label = `[${index + 1}/${configs.length}] ${config.url}`;
-    try {
-      const creator = mergeCreatorData(
-        await scrapeCreator(config),
-        cachedByUrl.get(config.url),
-        runStartedAt,
-        cache?.generatedAt,
-      );
-      console.log(`${label} -> ${creator.name} (${creator.products.length} avatars)`);
-      return creator;
-    } catch (error) {
-      const cached = cachedByUrl.get(config.url);
-      if (cached) {
-        console.warn(`${label} -> using cached data: ${errorMessage(error)}`);
-        return mergeCreatorData(
-          { ...cached, stale: true },
-          cached,
-          runStartedAt,
-          cache?.generatedAt,
-        );
-      }
+  const scrapeProgress = (message: string): void => {
+    const queued = configs.length - activeScrapes - completedScrapes;
+    console.log(
+      `[scrape ${completedScrapes}/${configs.length} | active ${activeScrapes} | queued ${queued}] ${message}`,
+    );
+  };
 
-      uncachedFailures.push(`${config.url}: ${errorMessage(error)}`);
-      console.error(`${label} -> failed: ${errorMessage(error)}`);
-      return undefined;
-    }
-  });
+  console.log(
+    `Scraping ${configs.length} creators with up to 16 workers (750ms between same-host requests)...`,
+  );
+  const creators = await Promise.all(
+    configs.map((config, index) =>
+      scrapeWorkers.run(async () => {
+        const label = `${index + 1}/${configs.length} ${config.url}`;
+        let result = "failed";
+        activeScrapes += 1;
+        scrapeProgress(`working on ${label}`);
+
+        try {
+          const creator = mergeCreatorData(
+            await scrapeCreator(config),
+            cachedByUrl.get(config.url),
+            runStartedAt,
+            cache?.generatedAt,
+          );
+          result = `${creator.name} (${creator.products.length} products)`;
+          return creator;
+        } catch (error) {
+          const cached = cachedByUrl.get(config.url);
+          if (cached) {
+            result = `${cached.name} from cache (${errorMessage(error)})`;
+            return mergeCreatorData(
+              { ...cached, stale: true },
+              cached,
+              runStartedAt,
+              cache?.generatedAt,
+            );
+          }
+
+          result = `failed: ${errorMessage(error)}`;
+          uncachedFailures.push(`${config.url}: ${errorMessage(error)}`);
+          return undefined;
+        } finally {
+          activeScrapes -= 1;
+          completedScrapes += 1;
+          scrapeProgress(`finished ${label} -> ${result}`);
+        }
+      }),
+    ),
+  );
 
   if (uncachedFailures.length > 0) {
     throw new Error(`Refresh failed:\n${uncachedFailures.map((failure) => `- ${failure}`).join("\n")}`);
@@ -140,8 +146,11 @@ async function main(): Promise<void> {
   await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(temporaryPath, `${JSON.stringify(dashboard, null, 2)}\n`);
   await rename(temporaryPath, outputPath);
-  console.log(`Wrote ${dashboard.creators.length} creators to .generated/dashboard.json`);
+  console.log(
+    `Scraping complete: saved ${dashboard.creators.length} creators to .generated/dashboard.json.`,
+  );
   await mirrorImages();
+  console.log("Refresh complete.");
 }
 
 await main();

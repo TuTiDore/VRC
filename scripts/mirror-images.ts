@@ -3,6 +3,7 @@ import { access, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { AsyncWorkerPool, DomainWorkerPool } from "./async-workers.js";
 import type {
   Creator,
   DashboardData,
@@ -16,8 +17,13 @@ const dashboardPath = resolve(root, ".generated/dashboard.json");
 const imageDirectory = resolve(root, ".generated/images");
 const productImageWidth = 640;
 const profileImageWidth = 192;
-const concurrency = 4;
+const imageWorkers = new AsyncWorkerPool(16);
+const imageProcessingWorkers = new AsyncWorkerPool(16);
+const imageDownloadWorkers = new DomainWorkerPool(16, 500);
 const imageRequests = new Map<string, Promise<OptimizedImage>>();
+let activeImages = 0;
+let completedImages = 0;
+let totalImages = 0;
 
 const imageHeaders = {
   Accept: "image/webp,image/png,image/jpeg,image/gif,*/*;q=0.8",
@@ -51,17 +57,23 @@ async function fetchImage(url: string): Promise<Buffer> {
 
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      const response = await fetch(url, {
-        headers: imageHeaders,
-        redirect: "follow",
-        signal: AbortSignal.timeout(30_000),
-      });
+      const response = await imageDownloadWorkers.run(url, () =>
+        fetch(url, {
+          headers: imageHeaders,
+          redirect: "follow",
+          signal: AbortSignal.timeout(30_000),
+        }),
+      );
       if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
       return Buffer.from(await response.arrayBuffer());
     } catch (error) {
       lastError = error;
       if (attempt < 3) {
-        await new Promise((resolvePromise) => setTimeout(resolvePromise, attempt * 500));
+        const retryDelay = attempt * 500;
+        console.warn(
+          `Image download from ${new URL(url).hostname} failed (attempt ${attempt}/3); retrying in ${retryDelay}ms: ${errorMessage(error)}`,
+        );
+        await new Promise((resolvePromise) => setTimeout(resolvePromise, retryDelay));
       }
     }
   }
@@ -105,8 +117,12 @@ async function createOptimizedImage(
     const input = await fetchImage(url);
     await mkdir(imageDirectory, { recursive: true });
     await Promise.all([
-      writeOptimizedImage(input, absoluteImagePath(optimized.avif), "avif", width),
-      writeOptimizedImage(input, absoluteImagePath(optimized.webp), "webp", width),
+      imageProcessingWorkers.run(() =>
+        writeOptimizedImage(input, absoluteImagePath(optimized.avif), "avif", width),
+      ),
+      imageProcessingWorkers.run(() =>
+        writeOptimizedImage(input, absoluteImagePath(optimized.webp), "webp", width),
+      ),
     ]);
     return optimized;
   } catch (error) {
@@ -120,33 +136,38 @@ function mirrorImage(
   url: string,
   width: number,
   previous: OptimizedImage | undefined,
+  label: string,
 ): Promise<OptimizedImage> {
   const key = `${width}:${url}`;
   const existingRequest = imageRequests.get(key);
   if (existingRequest) return existingRequest;
 
-  const request = createOptimizedImage(url, width, previous);
+  const request = imageWorkers.run(async () => {
+    const host = new URL(url).hostname;
+    let result = "finished";
+    activeImages += 1;
+    console.log(
+      `[images ${completedImages}/${totalImages} | active ${activeImages} | queued ${totalImages - activeImages - completedImages}] optimizing ${label} from ${host}`,
+    );
+
+    try {
+      return await createOptimizedImage(url, width, previous);
+    } catch (error) {
+      result = `failed: ${errorMessage(error)}`;
+      throw error;
+    } finally {
+      activeImages -= 1;
+      completedImages += 1;
+      console.log(
+        `[images ${completedImages}/${totalImages} | active ${activeImages} | queued ${totalImages - activeImages - completedImages}] ${result} ${label}`,
+      );
+    }
+  });
   imageRequests.set(key, request);
   return request;
 }
 
-async function mapConcurrent<T, U>(items: T[], worker: (item: T) => Promise<U>): Promise<U[]> {
-  const results = new Array<U>(items.length);
-  let nextIndex = 0;
-
-  async function run(): Promise<void> {
-    while (nextIndex < items.length) {
-      const index = nextIndex;
-      nextIndex += 1;
-      results[index] = await worker(items[index]);
-    }
-  }
-
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, run));
-  return results;
-}
-
-async function mirrorProduct(product: Product): Promise<Product> {
+async function mirrorProduct(product: Product, label: string): Promise<Product> {
   try {
     return {
       ...product,
@@ -154,31 +175,40 @@ async function mirrorProduct(product: Product): Promise<Product> {
         product.thumbnail,
         productImageWidth,
         product.optimizedThumbnail,
+        label,
       ),
     };
   } catch (error) {
-    throw new Error(`${product.name}: ${errorMessage(error)}`);
+    throw new Error(`${label}: ${errorMessage(error)}`);
   }
 }
 
 async function mirrorCreator(creator: Creator): Promise<Creator> {
-  let optimizedProfileImage = creator.optimizedProfileImage;
-  if (creator.profileImage) {
-    try {
-      optimizedProfileImage = await mirrorImage(
+  const profileImage = creator.profileImage
+    ? mirrorImage(
         creator.profileImage,
         profileImageWidth,
         creator.optimizedProfileImage,
-      );
-    } catch (error) {
-      console.warn(`${creator.name} profile image was skipped: ${errorMessage(error)}`);
-    }
-  }
+        `${creator.name} profile image`,
+      ).catch((error: unknown) => {
+        console.warn(`${creator.name} profile image was skipped: ${errorMessage(error)}`);
+        return creator.optimizedProfileImage;
+      })
+    : Promise.resolve(creator.optimizedProfileImage);
+
+  const [optimizedProfileImage, products] = await Promise.all([
+    profileImage,
+    Promise.all(
+      creator.products.map((product) =>
+        mirrorProduct(product, `${creator.name} / ${product.name}`),
+      ),
+    ),
+  ]);
 
   return {
     ...creator,
     optimizedProfileImage,
-    products: await mapConcurrent(creator.products, mirrorProduct),
+    products,
   };
 }
 
@@ -192,11 +222,25 @@ export async function mirrorImages(): Promise<void> {
   );
 
   const dashboard = JSON.parse(await readFile(dashboardPath, "utf8")) as DashboardData;
-  const creators = await mapConcurrent(dashboard.creators, async (creator) => {
-    const mirrored = await mirrorCreator(creator);
-    console.log(`Mirrored ${mirrored.name} (${mirrored.products.length} thumbnails)`);
-    return mirrored;
-  });
+  imageRequests.clear();
+  activeImages = 0;
+  completedImages = 0;
+  totalImages = new Set(
+    dashboard.creators.flatMap((creator) => [
+      ...(creator.profileImage ? [`${profileImageWidth}:${creator.profileImage}`] : []),
+      ...creator.products.map((product) => `${productImageWidth}:${product.thumbnail}`),
+    ]),
+  ).size;
+  console.log(
+    `Processing ${totalImages} unique images with up to 16 download and conversion workers (500ms between same-host downloads)...`,
+  );
+
+  const creators = await Promise.all(
+    dashboard.creators.map(async (creator) => {
+      const mirrored = await mirrorCreator(creator);
+      return mirrored;
+    }),
+  );
 
   const temporaryPath = `${dashboardPath}.tmp`;
   await writeFile(temporaryPath, `${JSON.stringify({ ...dashboard, creators }, null, 2)}\n`);
@@ -224,5 +268,7 @@ export async function mirrorImages(): Promise<void> {
       .map((name) => rm(resolve(imageDirectory, name), { force: true })),
   );
 
-  console.log(`Optimized images into .generated/images`);
+  console.log(
+    `Image processing complete: handled ${completedImages}/${totalImages} jobs; output is in .generated/images.`,
+  );
 }

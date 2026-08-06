@@ -1,3 +1,4 @@
+import { DomainWorkerPool } from "../async-workers.js";
 import type { Product } from "./types.js";
 
 const requestHeaders = {
@@ -7,6 +8,7 @@ const requestHeaders = {
     "Mozilla/5.0 (compatible; VRC-Creator-Dashboard/1.0; +https://github.com/TuTiDore/VRC)",
 };
 
+const requestWorkers = new DomainWorkerPool(16, 750);
 const wait = (milliseconds: number) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
 
@@ -15,11 +17,13 @@ export async function fetchHtml(url: string): Promise<string> {
 
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      const response = await fetch(url, {
-        headers: requestHeaders,
-        redirect: "follow",
-        signal: AbortSignal.timeout(30_000),
-      });
+      const response = await requestWorkers.run(url, () =>
+        fetch(url, {
+          headers: requestHeaders,
+          redirect: "follow",
+          signal: AbortSignal.timeout(30_000),
+        }),
+      );
 
       if (!response.ok) {
         throw new Error(`${response.status} ${response.statusText}`);
@@ -28,7 +32,13 @@ export async function fetchHtml(url: string): Promise<string> {
       return await response.text();
     } catch (error) {
       lastError = error;
-      if (attempt < 3) await wait(attempt * 750);
+      if (attempt < 3) {
+        const retryDelay = attempt * 750;
+        console.warn(
+          `Request to ${new URL(url).hostname} failed (attempt ${attempt}/3); retrying in ${retryDelay}ms: ${errorMessage(error)}`,
+        );
+        await wait(retryDelay);
+      }
     }
   }
 
@@ -100,12 +110,15 @@ function originalPayhipImageUrl(url: string): string {
 
 export async function getImageModifiedDate(url: string): Promise<string | undefined> {
   try {
-    const response = await fetch(originalPayhipImageUrl(url), {
-      method: "HEAD",
-      headers: requestHeaders,
-      redirect: "follow",
-      signal: AbortSignal.timeout(15_000),
-    });
+    const requestUrl = originalPayhipImageUrl(url);
+    const response = await requestWorkers.run(requestUrl, () =>
+      fetch(requestUrl, {
+        method: "HEAD",
+        headers: requestHeaders,
+        redirect: "follow",
+        signal: AbortSignal.timeout(15_000),
+      }),
+    );
     if (!response.ok) return undefined;
     return toIsoDate(response.headers.get("last-modified") ?? undefined);
   } catch {
