@@ -1,0 +1,27 @@
+{
+  "name": "vrc-creator-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.25.0",
+  "scripts": {
+    "scrape": "tsx scripts/scrape.ts",
+    "data:check": "tsx scripts/check-data.ts",
+    "dev": "pnpm data:check && astro dev",
+    "build": "pnpm data:check && astro build",
+    "preview": "astro preview",
+    "check": "pnpm data:check && astro check"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "astro": "^7.2.0",
+    "cheerio": "^1.2.0",
+    "tailwindcss": "^4.3.3"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.10",
+    "@types/node": "^22.20.1",
+    "tsx": "^4.23.9",
+    "typescript": "^6.0.3"
+  }
+}
