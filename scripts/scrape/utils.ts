@@ -116,9 +116,9 @@ export async function getImageModifiedDate(url: string): Promise<string | undefi
 export async function addImageDates(products: Product[]): Promise<Product[]> {
   return Promise.all(
     products.map(async (product) => {
-      if (product.date) return product;
+      if (product.publishedAt || product.thumbnailModifiedAt) return product;
       const date = await getImageModifiedDate(product.thumbnail);
-      return date ? { ...product, date, dateSource: "thumbnail-updated" } : product;
+      return date ? { ...product, thumbnailModifiedAt: date } : product;
     }),
   );
 }

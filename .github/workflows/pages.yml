@@ -35,6 +35,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Restore last-known-good storefront data
+        uses: actions/cache/restore@v4
+        with:
+          path: .generated
+          key: storefront-data-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            storefront-data-${{ runner.os }}-
+
       - name: Scrape storefront data
         run: pnpm scrape
 
@@ -43,6 +51,12 @@ jobs:
 
       - name: Build site
         run: pnpm build
+
+      - name: Save last-known-good storefront data
+        uses: actions/cache/save@v4
+        with:
+          path: .generated
+          key: storefront-data-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

@@ -1,7 +1,9 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mirrorImages } from "./mirror-images.js";
 import { getAdapter, selectAdapter } from "./scrape/adapters/index.js";
+import { mergeCreatorData } from "./scrape/merge.js";
 import {
   adapterNames,
   type Creator,
@@ -26,7 +28,7 @@ function parseConfig(value: unknown): CreatorConfig[] {
 
     const config = entry as unknown as CreatorConfig;
     const url = new URL(config.url);
-    if (!['http:', 'https:'].includes(url.protocol)) {
+    if (!["http:", "https:"].includes(url.protocol)) {
       throw new Error(`creators.json entry ${index + 1} must use an HTTP(S) URL`);
     }
     if (config.productsUrl) new URL(config.productsUrl);
@@ -91,6 +93,7 @@ async function scrapeCreator(config: CreatorConfig): Promise<Creator> {
 }
 
 async function main(): Promise<void> {
+  const runStartedAt = new Date().toISOString();
   const configs = parseConfig(JSON.parse(await readFile(configPath, "utf8")));
   const cache = await readCache();
   const cachedByUrl = new Map(cache?.creators.map((creator) => [creator.url, creator]) ?? []);
@@ -99,14 +102,24 @@ async function main(): Promise<void> {
   const creators = await mapConcurrent(configs, async (config, index) => {
     const label = `[${index + 1}/${configs.length}] ${config.url}`;
     try {
-      const creator = await scrapeCreator(config);
+      const creator = mergeCreatorData(
+        await scrapeCreator(config),
+        cachedByUrl.get(config.url),
+        runStartedAt,
+        cache?.generatedAt,
+      );
       console.log(`${label} -> ${creator.name} (${creator.products.length} avatars)`);
       return creator;
     } catch (error) {
       const cached = cachedByUrl.get(config.url);
       if (cached) {
         console.warn(`${label} -> using cached data: ${errorMessage(error)}`);
-        return { ...cached, stale: true };
+        return mergeCreatorData(
+          { ...cached, stale: true },
+          cached,
+          runStartedAt,
+          cache?.generatedAt,
+        );
       }
 
       uncachedFailures.push(`${config.url}: ${errorMessage(error)}`);
@@ -120,7 +133,7 @@ async function main(): Promise<void> {
   }
 
   const dashboard: DashboardData = {
-    generatedAt: new Date().toISOString(),
+    generatedAt: runStartedAt,
     creators: creators.filter((creator): creator is Creator => creator !== undefined),
   };
   const temporaryPath = `${outputPath}.tmp`;
@@ -128,6 +141,7 @@ async function main(): Promise<void> {
   await writeFile(temporaryPath, `${JSON.stringify(dashboard, null, 2)}\n`);
   await rename(temporaryPath, outputPath);
   console.log(`Wrote ${dashboard.creators.length} creators to .generated/dashboard.json`);
+  await mirrorImages();
 }
 
 await main();

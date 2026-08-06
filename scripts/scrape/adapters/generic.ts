@@ -30,8 +30,9 @@ export const scrapeGeneric: Adapter = async ({ productsHtml, profileHtml, config
         thumbnail.attr("data-src") ?? thumbnail.attr("src") ?? thumbnail.attr("content"),
         config.productsUrl ?? config.url,
       ),
-      date: toIsoDate(date?.attr("datetime") ?? date?.attr("content") ?? date?.text()),
-      dateSource: date ? "published" : undefined,
+      publishedAt: toIsoDate(
+        date?.attr("datetime") ?? date?.attr("content") ?? date?.text(),
+      ),
     });
   });
 

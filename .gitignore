@@ -17,8 +17,9 @@ node_modules/
 *.log
 coverage/
 
-# Generated storefront data (created by pnpm scrape)
+# Generated storefront data and optimized image copies
 .generated/
+public/images/
 
 # Editor settings and temporary files
 .idea/

@@ -22,20 +22,28 @@ export interface CreatorConfig {
   selectors?: GenericSelectors;
 }
 
-export type ProductDateSource = "published" | "thumbnail-updated";
+export type ProductDateSource = "published" | "first-seen" | "thumbnail-updated";
+
+export interface OptimizedImage {
+  avif: string;
+  webp: string;
+}
 
 export interface Product {
   name: string;
   url: string;
   thumbnail: string;
-  date?: string;
-  dateSource?: ProductDateSource;
+  publishedAt?: string;
+  firstSeenAt?: string;
+  thumbnailModifiedAt?: string;
+  optimizedThumbnail?: OptimizedImage;
 }
 
 export interface Creator {
   name: string;
   url: string;
   profileImage?: string;
+  optimizedProfileImage?: OptimizedImage;
   source: AdapterName;
   products: Product[];
   fetchedAt: string;

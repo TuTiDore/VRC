@@ -1,16 +1,23 @@
 ---
 import dashboardJson from "../../.generated/dashboard.json";
 import "../styles/global.css";
-import type { DashboardData, Product } from "../../scripts/scrape/types";
+import { productDate } from "../../scripts/scrape/dates";
+import type {
+  DashboardData,
+  Product,
+  ProductDateSource,
+} from "../../scripts/scrape/types";
 
 const dashboard = dashboardJson as DashboardData;
 const latestAvatarCount = 8;
 const latestAvatars = dashboard.creators
-  .flatMap((creator) => creator.products.map((product) => ({ creator, product })))
-  .filter(({ product }) => product.date && !Number.isNaN(Date.parse(product.date)))
-  .toSorted(
-    (left, right) => Date.parse(right.product.date ?? "") - Date.parse(left.product.date ?? ""),
+  .flatMap((creator) =>
+    creator.products.flatMap((product) => {
+      const date = productDate(product);
+      return date ? [{ creator, product, date }] : [];
+    }),
   )
+  .toSorted((left, right) => Date.parse(right.date.value) - Date.parse(left.date.value))
   .slice(0, latestAvatarCount);
 const basePath = import.meta.env.BASE_URL.endsWith("/")
   ? import.meta.env.BASE_URL
@@ -33,17 +40,32 @@ const timeFormatter = new Intl.DateTimeFormat("en", {
   timeZone: "UTC",
 });
 
-function formatDate(date: string | undefined): string | undefined {
-  if (!date) return undefined;
-  const parsed = new Date(date);
-  return Number.isNaN(parsed.getTime()) ? undefined : dateFormatter.format(parsed);
+const dateLabels: Record<ProductDateSource, string> = {
+  published: "Released",
+  "first-seen": "First seen",
+  "thumbnail-updated": "Image updated",
+};
+
+function formatDate(date: string): string {
+  return dateFormatter.format(new Date(date));
 }
 
-function dateTitle(product: Product): string | undefined {
-  if (!product.date) return undefined;
-  return product.dateSource === "thumbnail-updated"
-    ? "Date the store thumbnail was last updated"
-    : "Store publish date";
+function localImageUrl(path: string): string {
+  return `${basePath}${path}`;
+}
+
+function productDateText(product: Product): string | undefined {
+  const date = productDate(product);
+  return date ? formatDate(date.value) : undefined;
+}
+
+function dateTooltip(type: ProductDateSource, timestamp: string): string {
+  return `Date (${dateLabels[type]}): ${timestamp}`;
+}
+
+function productDateTooltip(product: Product): string | undefined {
+  const date = productDate(product);
+  return date ? dateTooltip(date.source, date.value) : undefined;
 }
 ---
 
@@ -85,7 +107,7 @@ function dateTitle(product: Product): string | undefined {
 
         <div class="grid grid-cols-2 gap-px bg-white/7 sm:grid-cols-4 lg:grid-cols-8">
           {
-            latestAvatars.map(({ creator, product }) => (
+            latestAvatars.map(({ creator, product, date }) => (
               <a
                 href={product.url}
                 target="_blank"
@@ -93,27 +115,41 @@ function dateTitle(product: Product): string | undefined {
                 class="group min-w-0 bg-ink-900 transition hover:bg-ink-800"
               >
                 <div class="relative aspect-square overflow-hidden bg-ink-800">
-                  <img
-                    src={product.thumbnail}
-                    alt={product.name}
-                    width="360"
-                    height="360"
-                    loading="lazy"
-                    class="size-full object-cover transition duration-300 group-hover:scale-[1.03]"
-                  />
+                  {product.optimizedThumbnail && (
+                    <picture class="block size-full">
+                      <source
+                        srcset={localImageUrl(product.optimizedThumbnail.avif)}
+                        type="image/avif"
+                      />
+                      <img
+                        src={localImageUrl(product.optimizedThumbnail.webp)}
+                        alt={product.name}
+                        width="640"
+                        height="640"
+                        loading="lazy"
+                        class="size-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                      />
+                    </picture>
+                  )}
                   <span
                     class="absolute right-2 bottom-2 grid size-10 place-items-center overflow-hidden rounded-full border-2 border-ink-900 bg-ink-800 text-xs font-semibold text-indigo-200 shadow-lg"
                     title={creator.name}
                   >
-                    {creator.profileImage ? (
-                      <img
-                        src={creator.profileImage}
-                        alt={`${creator.name} profile picture`}
-                        width="40"
-                        height="40"
-                        loading="lazy"
-                        class="size-full object-cover"
-                      />
+                    {creator.optimizedProfileImage ? (
+                      <picture class="block size-full">
+                        <source
+                          srcset={localImageUrl(creator.optimizedProfileImage.avif)}
+                          type="image/avif"
+                        />
+                        <img
+                          src={localImageUrl(creator.optimizedProfileImage.webp)}
+                          alt={`${creator.name} profile picture`}
+                          width="192"
+                          height="192"
+                          loading="lazy"
+                          class="size-full object-cover"
+                        />
+                      </picture>
                     ) : (
                       creator.name.slice(0, 1).toUpperCase()
                     )}
@@ -123,8 +159,11 @@ function dateTitle(product: Product): string | undefined {
                   <h3 class="truncate text-sm font-medium text-zinc-200 transition group-hover:text-white">
                     {product.name}
                   </h3>
-                  <p class="mt-1 truncate text-[11px] text-zinc-500" title={dateTitle(product)}>
-                    {formatDate(product.date)}
+                  <p
+                    class="mt-1 truncate text-[11px] text-zinc-500"
+                    title={dateTooltip(date.source, date.value)}
+                  >
+                    <time datetime={date.value}>{formatDate(date.value)}</time>
                   </p>
                 </div>
               </a>
@@ -145,15 +184,21 @@ function dateTitle(product: Product): string | undefined {
                   class="shrink-0 rounded-full"
                   aria-label={`Open ${creator.name}'s storefront`}
                 >
-                  {creator.profileImage ? (
-                    <img
-                      src={creator.profileImage}
-                      alt=""
-                      width="56"
-                      height="56"
-                      loading="lazy"
-                      class="size-14 rounded-full border border-white/10 bg-ink-800 object-cover"
-                    />
+                  {creator.optimizedProfileImage ? (
+                    <picture class="block size-14 overflow-hidden rounded-full border border-white/10 bg-ink-800">
+                      <source
+                        srcset={localImageUrl(creator.optimizedProfileImage.avif)}
+                        type="image/avif"
+                      />
+                      <img
+                        src={localImageUrl(creator.optimizedProfileImage.webp)}
+                        alt=""
+                        width="192"
+                        height="192"
+                        loading="lazy"
+                        class="size-full object-cover"
+                      />
+                    </picture>
                   ) : (
                     <span class="grid size-14 place-items-center rounded-full border border-white/10 bg-ink-800 text-lg font-semibold text-indigo-200">
                       {creator.name.slice(0, 1).toUpperCase()}
@@ -195,22 +240,33 @@ function dateTitle(product: Product): string | undefined {
                     class="group min-w-0 bg-ink-900 transition hover:bg-ink-800"
                   >
                     <div class="aspect-square overflow-hidden bg-ink-800">
-                      <img
-                        src={product.thumbnail}
-                        alt={product.name}
-                        width="360"
-                        height="360"
-                        loading="lazy"
-                        class="size-full object-cover transition duration-300 group-hover:scale-[1.03]"
-                      />
+                      {product.optimizedThumbnail && (
+                        <picture class="block size-full">
+                          <source
+                            srcset={localImageUrl(product.optimizedThumbnail.avif)}
+                            type="image/avif"
+                          />
+                          <img
+                            src={localImageUrl(product.optimizedThumbnail.webp)}
+                            alt={product.name}
+                            width="640"
+                            height="640"
+                            loading="lazy"
+                            class="size-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                          />
+                        </picture>
+                      )}
                     </div>
                     <div class="px-3 py-3">
                       <h3 class="truncate text-sm font-medium text-zinc-200 transition group-hover:text-white">
                         {product.name}
                       </h3>
-                      {formatDate(product.date) && (
-                        <p class="mt-1 text-[11px] text-zinc-500" title={dateTitle(product)}>
-                          {formatDate(product.date)}
+                      {productDateText(product) && (
+                        <p
+                          class="mt-1 text-[11px] text-zinc-500"
+                          title={productDateTooltip(product)}
+                        >
+                          {productDateText(product)}
                         </p>
                       )}
                     </div>

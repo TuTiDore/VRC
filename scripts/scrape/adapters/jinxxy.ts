@@ -1,5 +1,5 @@
 import type { Adapter, Product } from "../types.js";
-import { addImageDates, extractJsonObject, uniqueProducts } from "../utils.js";
+import { addImageDates, extractJsonObject, toIsoDate, uniqueProducts } from "../utils.js";
 
 interface JinxxyImage {
   url?: string;
@@ -54,8 +54,7 @@ export const scrapeJinxxy: Adapter = async ({ profileHtml, config, limit }) => {
           name: listing.name ?? "",
           url: new URL(`/${username}/${listing.url ?? ""}`, "https://jinxxy.com").toString(),
           thumbnail: listing.thumbnails?.[0]?.url ?? "",
-          date: listing.created_at,
-          dateSource: "published" as const,
+          publishedAt: toIsoDate(listing.created_at),
         };
       });
   } else {

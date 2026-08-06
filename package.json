@@ -7,15 +7,18 @@
   "scripts": {
     "scrape": "tsx scripts/scrape.ts",
     "data:check": "tsx scripts/check-data.ts",
-    "dev": "pnpm data:check && astro dev",
-    "build": "pnpm data:check && astro build",
+    "images:sync": "tsx scripts/sync-images.ts",
+    "dev": "pnpm data:check && pnpm images:sync && astro dev",
+    "build": "pnpm data:check && pnpm images:sync && astro build",
     "preview": "astro preview",
-    "check": "pnpm data:check && astro check"
+    "test": "tsx --test tests/*.test.ts",
+    "check": "pnpm data:check && astro check && pnpm test"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "astro": "^7.2.0",
     "cheerio": "^1.2.0",
+    "sharp": "^0.35.3",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
