@@ -1,6 +1,14 @@
-export const adapterNames = ["jinxxy", "gumroad", "payhip", "generic"] as const;
+import {
+  adapterNames,
+  type AdapterName,
+  type Creator as RuntimeCreator,
+  type DashboardData as RuntimeDashboardData,
+  type Product as RuntimeProduct,
+  type ProductDateSource,
+} from "../../src/lib/dashboard.js";
 
-export type AdapterName = (typeof adapterNames)[number];
+export { adapterNames };
+export type { AdapterName, ProductDateSource };
 
 export interface GenericSelectors {
   creatorName?: string;
@@ -22,36 +30,21 @@ export interface CreatorConfig {
   selectors?: GenericSelectors;
 }
 
-export type ProductDateSource = "published" | "first-seen" | "thumbnail-updated";
-
 export interface OptimizedImage {
   avif: string;
   webp: string;
 }
 
-export interface Product {
-  name: string;
-  url: string;
-  thumbnail: string;
-  publishedAt?: string;
-  firstSeenAt?: string;
-  thumbnailModifiedAt?: string;
+export interface Product extends RuntimeProduct {
   optimizedThumbnail?: OptimizedImage;
 }
 
-export interface Creator {
-  name: string;
-  url: string;
-  profileImage?: string;
+export interface Creator extends Omit<RuntimeCreator, "products"> {
   optimizedProfileImage?: OptimizedImage;
-  source: AdapterName;
   products: Product[];
-  fetchedAt: string;
-  stale?: boolean;
 }
 
-export interface DashboardData {
-  generatedAt: string;
+export interface DashboardData extends Omit<RuntimeDashboardData, "creators"> {
   creators: Creator[];
 }
 

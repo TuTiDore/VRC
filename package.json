@@ -8,13 +8,22 @@
     "scrape": "tsx scripts/scrape.ts",
     "data:check": "tsx scripts/check-data.ts",
     "images:sync": "tsx scripts/sync-images.ts",
-    "dev": "pnpm data:check && pnpm images:sync && astro dev",
-    "build": "pnpm data:check && pnpm images:sync && astro build",
+    "dev": "astro dev",
+    "build": "astro build",
     "preview": "astro preview",
     "test": "tsx --test tests/*.test.ts",
-    "check": "pnpm data:check && astro check && pnpm test"
+    "check": "astro check && pnpm test && pnpm worker:types:check && pnpm worker:typecheck && pnpm worker:build",
+    "worker:dev": "wrangler dev --config worker/wrangler.jsonc --test-scheduled",
+    "worker:build": "wrangler deploy --config worker/wrangler.jsonc --dry-run --outdir dist-worker",
+    "worker:types": "wrangler types --config worker/wrangler.jsonc --env-interface CloudflareEnv worker/worker-configuration.d.ts",
+    "worker:types:check": "wrangler types --config worker/wrangler.jsonc --env-interface CloudflareEnv worker/worker-configuration.d.ts --check",
+    "worker:typecheck": "tsc --noEmit -p worker/tsconfig.json",
+    "worker:deploy": "wrangler deploy --config worker/wrangler.jsonc",
+    "worker:kv:create": "wrangler kv namespace create DASHBOARD --config worker/wrangler.jsonc",
+    "worker:seed:prepare": "tsx scripts/prepare-cloudflare-seed.ts"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "^1.3.0",
     "@tailwindcss/vite": "^4.3.3",
     "astro": "^7.2.0",
     "cheerio": "^1.2.0",
@@ -23,8 +32,11 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
+    "@cloudflare/workers-types": "^5.20260804.1",
     "@types/node": "^22.20.1",
+    "linkedom": "^0.18.13",
     "tsx": "^4.23.9",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "wrangler": "^4.119.0"
   }
 }

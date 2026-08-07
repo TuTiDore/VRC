@@ -1,0 +1,31 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "vrc-dashboard",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-08-07",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"workers_dev": true,
+	"browser": {
+		"binding": "BROWSER"
+	},
+	"kv_namespaces": [
+		{
+			"binding": "DASHBOARD",
+			"id": "fe2289ae935b45938abb71b9db8dd183",
+		},
+	],
+	"vars": {
+		"PAGES_PROJECT_HOSTNAME": "vrc-9fq.pages.dev",
+	},
+	"triggers": {
+		"crons": [
+			"17 0 * * *"
+		],
+	},
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 1,
+	},
+}
