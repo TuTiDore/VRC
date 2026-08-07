@@ -2,6 +2,10 @@
 
 at least for me :)
 
+<https://vrc-9fq.pages.dev/>
+
+## stores
+
 <https://jinxxy.com/nepvr/products>
 
 <https://jinxxy.com/LitkaVr>
