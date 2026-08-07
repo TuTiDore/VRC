@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ESNext", "DOM"],
+    "types": []
+  },
+  "include": ["src/**/*.ts", "worker-configuration.d.ts", "../src/lib/dashboard.ts", "../creators.json"],
+  "exclude": []
+}

@@ -16,6 +16,9 @@ node_modules/
 # Logs and test output
 *.log
 coverage/
+.wrangler/
+dist-worker/
+worker/dashboard-seed.json
 
 # Generated storefront data and optimized image copies
 .generated/
