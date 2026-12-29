@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyReleaseDates, storefrontUrl } from "../src/lib/storefront.js";
 import { AsyncWorkerPool } from "./async-workers.js";
 import { mirrorImages } from "./mirror-images.js";
 import { getAdapter, selectAdapter } from "./scrape/adapters/index.js";
@@ -53,7 +54,8 @@ async function readCache(): Promise<DashboardData | undefined> {
 }
 
 async function scrapeCreator(config: CreatorConfig): Promise<Creator> {
-  const profileHtml = await fetchHtml(config.url);
+  const url = storefrontUrl(config);
+  const profileHtml = url === config.url ? await fetchHtml(url) : await fetchHtml(url).catch(() => fetchHtml(config.url));
   const productsHtml =
     config.productsUrl && config.productsUrl !== config.url
       ? await fetchHtml(config.productsUrl)
@@ -68,6 +70,7 @@ async function scrapeCreator(config: CreatorConfig): Promise<Creator> {
 
   return {
     ...result,
+    products: applyReleaseDates(result.products, config),
     url: config.url,
     source,
     fetchedAt: new Date().toISOString(),

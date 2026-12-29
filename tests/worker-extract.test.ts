@@ -4,6 +4,26 @@ import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import type { CreatorConfig } from "../worker/src/config.js";
 import { extractInPage } from "../worker/src/extract.js";
+import { applyReleaseDates, storefrontUrl } from "../src/lib/storefront.js";
+import { productDate } from "../src/lib/dashboard.js";
+
+test("Jinxxy profiles use dated listings without changing explicit product paths", () => {
+  const url = "https://jinxxy.com/fixture/";
+  assert.equal(storefrontUrl({ url }), `${url}products`);
+  assert.equal(storefrontUrl({ url: `${url}products` }), `${url}products`);
+  assert.equal(storefrontUrl({ url, productsUrl: url }), url);
+});
+
+test("verified dates qualify on first import without replacing store dates", () => {
+  const url = "https://payhip.com/b/example";
+  const product = { url, name: "Avatar", thumbnail: "https://example.com/image.png", firstSeenAt: "2026-12-28" };
+  const products = applyReleaseDates([product, { ...product, url: `${url}2`, publishedAt: "2026-12-25" }], {
+    url: "https://payhip.com/shop",
+    releaseDates: { [url]: "2026-12-26", [`${url}2`]: "2026-12-27" },
+  });
+  assert.deepEqual(productDate(products[0], product.firstSeenAt), { source: "published", value: "2026-12-26T00:00:00.000Z" });
+  assert.equal(productDate(products[1], product.firstSeenAt)?.value, "2026-12-25");
+});
 
 async function extract(name: string, config: CreatorConfig) {
   const html = await readFile(new URL(`./fixtures/${name}.html`, import.meta.url), "utf8");

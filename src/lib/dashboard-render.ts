@@ -1,5 +1,5 @@
 import type { Creator, DashboardData, Product, ProductDateSource } from "./dashboard.js";
-import { productDate } from "./dashboard.js";
+import { productDate, trackingStart } from "./dashboard.js";
 
 const sourceLabels = { generic: "Website", gumroad: "Gumroad", jinxxy: "Jinxxy", payhip: "Payhip" };
 const dateLabels: Record<ProductDateSource, string> = {
@@ -41,7 +41,7 @@ function image(document: Document, src: string | undefined, alt: string, classes
   return img;
 }
 
-function productCard(document: Document, product: Product, origin: string, creator?: Creator): HTMLAnchorElement {
+function productCard(document: Document, product: Product, origin: string, date: ReturnType<typeof productDate>, creator?: Creator): HTMLAnchorElement {
   const link = externalLink(document, product.url, "group min-w-0 bg-ink-900 transition hover:bg-ink-800");
   const media = element(document, "div", "relative aspect-square overflow-hidden bg-ink-800");
   media.append(image(document, product.thumbnail, product.name, "size-full object-cover transition duration-300 group-hover:scale-[1.03]", 640,
@@ -58,7 +58,6 @@ function productCard(document: Document, product: Product, origin: string, creat
   const heading = element(document, "h3", "truncate text-sm font-medium text-zinc-200 transition group-hover:text-white");
   heading.textContent = product.name;
   copy.append(heading);
-  const date = productDate(product);
   if (date) {
     const paragraph = element(document, "p", "mt-1 truncate text-[11px] text-zinc-500");
     paragraph.title = `Date (${dateLabels[date.source]}): ${date.value}`;
@@ -101,17 +100,21 @@ function creatorCard(document: Document, creator: Creator, origin: string): HTML
   header.append(visit);
   article.append(header);
   const products = element(document, "div", "grid grid-cols-2 gap-px bg-white/7 sm:grid-cols-4");
-  for (const product of creator.products) products.append(productCard(document, product, origin));
+  const start = trackingStart(creator);
+  for (const product of creator.products) products.append(productCard(document, product, origin, productDate(product, start)));
   article.append(products);
   return article;
 }
 
 export function renderDashboard(document: Document, root: HTMLElement, dashboard: DashboardData, origin: string): void {
   const latest = dashboard.creators
-    .flatMap((creator) => creator.products.flatMap((product) => {
-      const date = productDate(product);
-      return date ? [{ creator, product, date }] : [];
-    }))
+    .flatMap((creator) => {
+      const start = trackingStart(creator);
+      return creator.products.flatMap((product) => {
+        const date = productDate(product, start);
+        return date ? [{ creator, product, date }] : [];
+      });
+    })
     .sort((left, right) => Date.parse(right.date.value) - Date.parse(left.date.value))
     .slice(0, 8);
 
@@ -129,7 +132,7 @@ export function renderDashboard(document: Document, root: HTMLElement, dashboard
     heading.textContent = "Latest avatars";
     section.append(heading);
     const grid = element(document, "div", "grid grid-cols-2 gap-px bg-white/7 sm:grid-cols-4 lg:grid-cols-8");
-    for (const item of latest) grid.append(productCard(document, item.product, origin, item.creator));
+    for (const item of latest) grid.append(productCard(document, item.product, origin, item.date, item.creator));
     section.append(grid);
     root.append(section);
   }

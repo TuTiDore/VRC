@@ -6,6 +6,7 @@ import {
   type Product as RuntimeProduct,
   type ProductDateSource,
 } from "../../src/lib/dashboard.js";
+import type { StorefrontConfig } from "../../src/lib/storefront.js";
 
 export { adapterNames };
 export type { AdapterName, ProductDateSource };
@@ -20,9 +21,7 @@ export interface GenericSelectors {
   date?: string;
 }
 
-export interface CreatorConfig {
-  url: string;
-  productsUrl?: string;
+export interface CreatorConfig extends StorefrontConfig {
   adapter?: AdapterName;
   name?: string;
   profileImage?: string;

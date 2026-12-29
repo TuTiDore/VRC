@@ -1,4 +1,5 @@
 import type { Creator, Product } from "./types.js";
+import { trackingStart } from "../../src/lib/dashboard.js";
 
 interface LegacyProduct extends Product {
   date?: string;
@@ -58,6 +59,7 @@ export function mergeCreatorData(
 
   return {
     ...fresh,
+    trackingStartedAt: cached ? trackingStart(cached) : runStartedAt,
     optimizedProfileImage: fresh.optimizedProfileImage ?? cached?.optimizedProfileImage,
     products: fresh.products.map((product) =>
       mergeProduct(product, cachedProducts.get(product.url), runStartedAt, cachedAt),

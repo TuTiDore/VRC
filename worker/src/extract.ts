@@ -1,6 +1,7 @@
 import type { Page } from "@cloudflare/puppeteer";
 import type { AdapterName, Creator, Product } from "../../src/lib/dashboard.js";
 import type { CreatorConfig } from "./config.js";
+import { applyReleaseDates, storefrontUrl } from "../../src/lib/storefront.js";
 
 interface ExtractedPage {
   name: string;
@@ -152,7 +153,7 @@ export async function extractCreator(page: Page, config: CreatorConfig, _previou
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      await navigate(page, config.url, config.selectors?.products);
+      await navigate(page, attempt === 0 ? storefrontUrl(config) : config.url, config.selectors?.products);
       const profile = await page.evaluate(extractInPage, config);
       let extracted = profile;
       if (config.productsUrl && config.productsUrl !== config.url) {
@@ -165,7 +166,7 @@ export async function extractCreator(page: Page, config: CreatorConfig, _previou
         ...extracted,
         ...(extracted.profileImage ? { profileImage: originalPayhipImage(extracted.profileImage) } : {}),
         url: config.url,
-        products: extracted.products.map(normalizeProduct),
+        products: applyReleaseDates(extracted.products.map(normalizeProduct), config),
         fetchedAt: new Date().toISOString(),
       };
     } catch (error) {

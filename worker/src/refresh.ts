@@ -1,4 +1,4 @@
-import { parseDashboardData, type Creator, type DashboardData, type Product } from "../../src/lib/dashboard.js";
+import { parseDashboardData, trackingStart, type Creator, type DashboardData, type Product } from "../../src/lib/dashboard.js";
 import type { CreatorConfig } from "./config.js";
 import type { DashboardStore } from "./store.js";
 
@@ -28,11 +28,11 @@ export interface RefreshOptions<PageType extends RefreshPage> {
   now?: () => number;
 }
 
-function mergeProduct(fresh: Product, previous: Product | undefined, runStartedAt: string, previousGeneratedAt?: string): Product {
+function mergeProduct(fresh: Product, previous: Product | undefined, runStartedAt: string, trackingStartedAt: string): Product {
   return {
     ...fresh,
     publishedAt: fresh.publishedAt ?? previous?.publishedAt,
-    firstSeenAt: previous?.firstSeenAt ?? (previous ? previousGeneratedAt ?? runStartedAt : runStartedAt),
+    firstSeenAt: previous?.firstSeenAt ?? (previous ? trackingStartedAt : runStartedAt),
     thumbnailModifiedAt:
       fresh.thumbnailModifiedAt ??
       (previous?.thumbnail === fresh.thumbnail ? previous.thumbnailModifiedAt : undefined),
@@ -53,12 +53,14 @@ async function beforeDeadline<T>(work: Promise<T>, milliseconds: number): Promis
   }
 }
 
-export function mergeCreator(fresh: Creator, previous: Creator | undefined, runStartedAt: string, previousGeneratedAt?: string): Creator {
+export function mergeCreator(fresh: Creator, previous: Creator | undefined, runStartedAt: string): Creator {
   const products = new Map(previous?.products.map((product) => [product.url, product]) ?? []);
+  const trackingStartedAt = previous ? trackingStart(previous) : runStartedAt;
   return {
     ...fresh,
     stale: undefined,
-    products: fresh.products.map((product) => mergeProduct(product, products.get(product.url), runStartedAt, previousGeneratedAt)),
+    trackingStartedAt,
+    products: fresh.products.map((product) => mergeProduct(product, products.get(product.url), runStartedAt, trackingStartedAt)),
   };
 }
 
@@ -97,7 +99,7 @@ export async function refreshDashboard<PageType extends RefreshPage>(
       }
       try {
         const fresh = await beforeDeadline(extract(page, config, prior), Math.max(1, deadline - now()));
-        creators.push(mergeCreator(fresh, prior, runStartedAt, previous?.generatedAt));
+        creators.push(mergeCreator(fresh, prior, runStartedAt));
         refreshed += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
