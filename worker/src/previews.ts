@@ -23,7 +23,7 @@ export async function preparePreviews(data: DashboardData, env: CloudflareEnv, p
         const id = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
         const key = `images/${id}.webp`;
         if (!published.has(id)) {
-          const original = await fetcher(src, { redirect: "error", signal: AbortSignal.timeout(15000) });
+          const original = await fetcher(src, { redirect: "manual", signal: AbortSignal.timeout(15000) });
           if (!original.ok || !original.body) throw new Error("Image unavailable");
           const result = await env.IMAGES.input(original.body)
             .transform({ width: size, height: size, fit: "cover" })
