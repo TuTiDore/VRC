@@ -7,6 +7,7 @@ export interface Product {
   name: string;
   url: string;
   thumbnail: string;
+  preview?: string;
   publishedAt?: string;
   firstSeenAt?: string;
   thumbnailModifiedAt?: string;
@@ -16,6 +17,7 @@ export interface Creator {
   name: string;
   url: string;
   profileImage?: string;
+  profilePreview?: string;
   source: AdapterName;
   products: Product[];
   fetchedAt: string;
@@ -56,6 +58,10 @@ function isHttpUrl(value: unknown): value is string {
   } catch {
     return false;
   }
+}
+
+function isPreview(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
 
 function isDate(value: unknown): value is string {
@@ -109,6 +115,7 @@ export function parseDashboardData(value: unknown): DashboardData {
         name: product.name.trim(),
         url: product.url,
         thumbnail: product.thumbnail,
+        ...(isPreview(product.preview) ? { preview: product.preview } : {}),
         ...(typeof product.publishedAt === "string" ? { publishedAt: product.publishedAt } : {}),
         ...(typeof product.firstSeenAt === "string" ? { firstSeenAt: product.firstSeenAt } : {}),
         ...(typeof product.thumbnailModifiedAt === "string"
@@ -121,6 +128,7 @@ export function parseDashboardData(value: unknown): DashboardData {
       name: candidate.name.trim(),
       url: candidate.url,
       ...(typeof candidate.profileImage === "string" ? { profileImage: candidate.profileImage } : {}),
+      ...(isPreview(candidate.profilePreview) ? { profilePreview: candidate.profilePreview } : {}),
       source: candidate.source as AdapterName,
       products,
       fetchedAt: candidate.fetchedAt,

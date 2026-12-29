@@ -24,30 +24,33 @@ function externalLink(document: Document, href: string, classes: string): HTMLAn
   return link;
 }
 
-function image(document: Document, src: string | undefined, alt: string, classes: string, size: number): HTMLElement {
+function image(document: Document, src: string | undefined, alt: string, classes: string, size: number, preview?: string, eager = false): HTMLElement {
   if (!src) {
     const fallback = element(document, "span", `${classes} grid place-items-center text-lg font-semibold text-indigo-200`);
     fallback.textContent = alt.slice(0, 1).toUpperCase();
     return fallback;
   }
   const img = element(document, "img", classes);
-  img.src = src;
   img.alt = alt;
   img.width = size;
   img.height = size;
-  img.loading = "lazy";
+  img.loading = eager ? "eager" : "lazy";
   img.referrerPolicy = "no-referrer";
+  if (preview) img.addEventListener("error", () => { img.src = src; }, { once: true });
+  img.src = preview ?? src;
   return img;
 }
 
-function productCard(document: Document, product: Product, creator?: Creator): HTMLAnchorElement {
+function productCard(document: Document, product: Product, origin: string, creator?: Creator): HTMLAnchorElement {
   const link = externalLink(document, product.url, "group min-w-0 bg-ink-900 transition hover:bg-ink-800");
   const media = element(document, "div", "relative aspect-square overflow-hidden bg-ink-800");
-  media.append(image(document, product.thumbnail, product.name, "size-full object-cover transition duration-300 group-hover:scale-[1.03]", 640));
+  media.append(image(document, product.thumbnail, product.name, "size-full object-cover transition duration-300 group-hover:scale-[1.03]", 640,
+    product.preview && `${origin}/images/${product.preview}.webp`, !!creator));
   if (creator) {
     const avatar = element(document, "span", "absolute right-2 bottom-2 grid size-10 place-items-center overflow-hidden rounded-full border-2 border-ink-900 bg-ink-800 text-xs font-semibold text-indigo-200 shadow-lg");
     avatar.title = creator.name;
-    avatar.append(image(document, creator.profileImage, creator.name, "size-full object-cover", 192));
+    avatar.append(image(document, creator.profileImage, creator.name, "size-full object-cover", 192,
+      creator.profilePreview && `${origin}/images/${creator.profilePreview}.webp`));
     media.append(avatar);
   }
   link.append(media);
@@ -69,12 +72,13 @@ function productCard(document: Document, product: Product, creator?: Creator): H
   return link;
 }
 
-function creatorCard(document: Document, creator: Creator): HTMLElement {
+function creatorCard(document: Document, creator: Creator, origin: string): HTMLElement {
   const article = element(document, "article", "overflow-hidden rounded-2xl border border-white/8 bg-ink-900/80 shadow-2xl shadow-black/20 backdrop-blur-sm");
   const header = element(document, "header", "flex items-center gap-4 border-b border-white/7 px-5 py-4 sm:px-6");
   const avatarLink = externalLink(document, creator.url, "shrink-0 rounded-full");
   avatarLink.ariaLabel = `Open ${creator.name}'s storefront`;
-  avatarLink.append(image(document, creator.profileImage, creator.name, "size-14 overflow-hidden rounded-full border border-white/10 bg-ink-800 object-cover", 192));
+  avatarLink.append(image(document, creator.profileImage, creator.name, "size-14 overflow-hidden rounded-full border border-white/10 bg-ink-800 object-cover", 192,
+    creator.profilePreview && `${origin}/images/${creator.profilePreview}.webp`));
   header.append(avatarLink);
   const copy = element(document, "div", "min-w-0 flex-1");
   const titleRow = element(document, "div", "flex items-center gap-2");
@@ -97,12 +101,12 @@ function creatorCard(document: Document, creator: Creator): HTMLElement {
   header.append(visit);
   article.append(header);
   const products = element(document, "div", "grid grid-cols-2 gap-px bg-white/7 sm:grid-cols-4");
-  for (const product of creator.products) products.append(productCard(document, product));
+  for (const product of creator.products) products.append(productCard(document, product, origin));
   article.append(products);
   return article;
 }
 
-export function renderDashboard(document: Document, root: HTMLElement, dashboard: DashboardData): void {
+export function renderDashboard(document: Document, root: HTMLElement, dashboard: DashboardData, origin: string): void {
   const latest = dashboard.creators
     .flatMap((creator) => creator.products.flatMap((product) => {
       const date = productDate(product);
@@ -125,13 +129,13 @@ export function renderDashboard(document: Document, root: HTMLElement, dashboard
     heading.textContent = "Latest avatars";
     section.append(heading);
     const grid = element(document, "div", "grid grid-cols-2 gap-px bg-white/7 sm:grid-cols-4 lg:grid-cols-8");
-    for (const item of latest) grid.append(productCard(document, item.product, item.creator));
+    for (const item of latest) grid.append(productCard(document, item.product, origin, item.creator));
     section.append(grid);
     root.append(section);
   }
   const creators = element(document, "section", "grid grid-cols-1 gap-5 xl:grid-cols-2");
   creators.ariaLabel = "Avatar creators";
-  for (const creator of dashboard.creators) creators.append(creatorCard(document, creator));
+  for (const creator of dashboard.creators) creators.append(creatorCard(document, creator, origin));
   root.append(creators);
   const footer = element(document, "footer", "mt-10 flex flex-col gap-2 border-t border-white/8 pt-6 text-xs text-zinc-600 sm:flex-row sm:items-center sm:justify-between");
   const count = element(document, "p");

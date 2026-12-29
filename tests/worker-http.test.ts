@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DashboardData } from "../src/lib/dashboard.js";
 import worker from "../worker/src/index.js";
+import { preparePreviews } from "../worker/src/previews.js";
 
 const fixture: DashboardData = {
   generatedAt: "2026-08-07T00:00:00.000Z",
@@ -65,6 +66,60 @@ test("dashboard endpoint returns validated data and serves repeated requests wit
   const second = await app.fetch(new Request("https://worker.example/dashboard.json"));
   assert.equal(second.status, 200);
   assert.equal(app.reads, 1);
+});
+
+test("refresh stores static WebPs, reuses them, and serves only prepared keys", async () => {
+  const data = structuredClone(fixture);
+  const creator = data.creators[0];
+  creator.profileImage = "https://public-files.gumroad.com/avatar";
+  creator.products[0].thumbnail = "https://pe56d.s3.amazonaws.com/card.gif";
+  const files = new Map<string, ArrayBuffer>();
+  const widths: number[] = [];
+  const env = {
+    DASHBOARD: {
+      put(key: string, bytes: ArrayBuffer) { files.set(key, bytes); },
+      get(key: string) { return files.get(key); },
+    },
+    IMAGES: {
+      input: () => ({
+        transform: ({ width }: { width: number }) => {
+          widths.push(width);
+          return {
+            output: (options: unknown) => {
+              assert.deepEqual(options, { format: "image/webp", quality: 80, anim: false });
+              return { response: () => new Response("preview") };
+            },
+          };
+        },
+      }),
+    },
+  } as never;
+  const fetcher = async () => new Response("original");
+  await preparePreviews(data, env, null, fetcher);
+  assert.equal(files.size, 2);
+  const next = structuredClone(fixture);
+  next.creators[0].profileImage = creator.profileImage;
+  next.creators[0].products[0].thumbnail = creator.products[0].thumbnail;
+  await preparePreviews(next, env, data, fetcher);
+  assert.deepEqual(next, data);
+  assert.deepEqual(widths.sort(), [128, 400]);
+  const get = (id: string) => worker.fetch(new Request(`https://worker.example/images/${id}.webp`), env);
+  const response = await get(creator.products[0].preview!);
+  assert.equal(response.headers.get("Content-Type"), "image/webp");
+  assert.equal(await response.text(), "preview");
+  assert.equal((await get("0".repeat(64))).status, 404);
+  assert.equal((await get("current")).status, 404);
+});
+
+test("failed previews leave originals available and unknown hosts are skipped", async (t) => {
+  t.mock.method(console, "warn", () => undefined);
+  const data = structuredClone(fixture);
+  data.creators[0].profileImage = "https://public-files.gumroad.com/avatar";
+  const original = structuredClone(data);
+  const fetcher = t.mock.fn(async () => new Response(null, { status: 404 }));
+  await preparePreviews(data, {} as never, null, fetcher);
+  assert.equal(fetcher.mock.callCount(), 1);
+  assert.deepEqual(data, original);
 });
 
 test("dashboard endpoint honors conditional requests", async () => {
