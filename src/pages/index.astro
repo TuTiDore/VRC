@@ -19,14 +19,13 @@ const dashboardUrl =
     <title>Top tier avatar creators</title>
   </head>
   <body data-dashboard-url={dashboardUrl}>
-    <main class="mx-auto w-full max-w-[1500px] px-4 py-12 sm:px-6 lg:px-8 lg:py-18">
-      <header class="mb-10 max-w-2xl lg:mb-14">
-        <p class="mb-3 text-xs font-semibold tracking-[0.22em] text-indigo-300 uppercase">TuTi's creator watchlist</p>
-        <h1 class="text-4xl font-semibold tracking-tight text-white sm:text-5xl">Top tier avatar creators</h1>
-        <p class="mt-4 text-base leading-7 text-zinc-400 sm:text-lg">At least for me :) Latest avatars, collected from each creator's storefront.</p>
+    <main class="mx-auto w-full max-w-[1500px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+      <header class="mb-10">
+        <h1 class="text-3xl font-semibold tracking-tight text-white">Top tier avatar creators</h1>
+        <p class="mt-1 text-zinc-400">At least for me :)</p>
       </header>
 
-      <div id="dashboard-status" role="status" aria-live="polite" data-state="loading" class="rounded-2xl border border-white/8 bg-ink-900/80 px-6 py-12 text-center text-zinc-400">
+      <div id="dashboard-status" role="status" aria-live="polite" data-state="loading" class="py-12 text-center text-zinc-400">
         Loading creator data…
       </div>
       <div id="dashboard"></div>

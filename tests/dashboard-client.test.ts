@@ -73,7 +73,7 @@ test("initial undated avatars stay in the catalog while later discoveries rank i
   // The original batch can rotate out of the storefront's listing limit.
   data.creators = [mergeCreator({ ...creator, products: creator.products.slice(-1) }, creator, "2026-08-09")];
   await render();
-  assert.match(document.querySelector("#dashboard")!.textContent!, /Latest avatars/);
+  assert.match(document.querySelector("#dashboard")!.textContent!, /Latest releases/);
 });
 
 test("dashboard client renders an empty dashboard", async () => {
