@@ -9,6 +9,7 @@
     "data:check": "tsx scripts/check-data.ts",
     "images:sync": "tsx scripts/sync-images.ts",
     "dev": "astro dev",
+    "dev:live": "PUBLIC_DASHBOARD_URL=/dashboard.json astro dev",
     "build": "astro build",
     "preview": "astro preview",
     "test": "tsx --test tests/*.test.ts",
