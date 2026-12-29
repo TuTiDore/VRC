@@ -20,6 +20,11 @@ test("Browser Run Jinxxy adapter extracts fixture data", async () => {
   assert.deepEqual(result.products.map((product) => product.name), ["Nova", "Comet"]);
 });
 
+test("Browser Run preserves external Jinxxy listing links", async () => {
+  const result = await extract("jinxxy-external", { url: "https://jinxxy.com/external/products" });
+  assert.equal(result.products[0]?.url, "https://store.example/b/star");
+});
+
 test("Browser Run Gumroad adapter extracts fixture data", async () => {
   const result = await extract("gumroad", { url: "https://fixture.gumroad.com/" });
   assert.equal(result.source, "gumroad");

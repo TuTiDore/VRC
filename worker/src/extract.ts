@@ -89,7 +89,12 @@ export function extractInPage(config: CreatorConfig): ExtractedPage {
       const listings = jsonAfter<{ products?: Array<{ name?: string; url?: string; category?: string; created_at?: string; thumbnails?: Array<{ url?: string }>; user_username?: string }> }>('"listings":').products ?? [];
       const avatars = listings.filter((listing) => listing.category === "avatars");
       products = (avatars.length ? avatars : listings).sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "")).map((listing) => ({
-        name: listing.name ?? "", url: new URL(`/${listing.user_username ?? user.username ?? ""}/${listing.url ?? ""}`, "https://jinxxy.com").toString(), thumbnail: listing.thumbnails?.[0]?.url ?? "", publishedAt: iso(listing.created_at),
+        name: listing.name ?? "",
+        url: listing.url?.startsWith("https://")
+          ? listing.url
+          : new URL(`/${listing.user_username ?? user.username ?? ""}/${listing.url ?? ""}`, "https://jinxxy.com").toString(),
+        thumbnail: listing.thumbnails?.[0]?.url ?? "",
+        publishedAt: iso(listing.created_at),
       }));
     } else {
       const publicProducts = jsonAfter<{ payload?: Array<{ id?: string; name?: string; url?: string; cover?: { url?: string } | null; user?: { username?: string } }> }>('"products":').payload ?? [];

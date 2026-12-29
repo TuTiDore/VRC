@@ -59,6 +59,12 @@ test("Jinxxy fixture extracts creator, products, thumbnails, and publish dates",
   );
 });
 
+test("Jinxxy preserves external storefront links", async () => {
+  const html = await fixture("jinxxy-external");
+  const result = await scrapeJinxxy(context({ url: "https://jinxxy.com/external/products" }, html));
+  assert.equal(result.products[0]?.url, "https://store.example/b/star");
+});
+
 test("Gumroad fixture extracts creator, products, thumbnails, and image dates", async (t) => {
   mockImageDates(t);
   const html = await fixture("gumroad");

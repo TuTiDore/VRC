@@ -37,3 +37,21 @@ at least for me :)
 <https://aelios.gay/avatars>
 
 <https://zelfine.gay/avatars>
+
+<https://jinxxy.com/lovevrc>
+
+<https://jinxxy.com/Swiftiefox>
+
+<https://jinxxy.com/Woofles/products>
+
+<https://jinxxy.com/CrunchyFrajs/products>
+
+<https://jinxxy.com/natsumi/products>
+
+<https://jinxxy.com/Cosmiic_/products>
+
+<https://jinxxy.com/Ourse/products>
+
+<https://jinxxy.com/Cylea/products>
+
+<https://jinxxy.com/beaniebaby/products>

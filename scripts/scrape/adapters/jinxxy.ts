@@ -52,7 +52,9 @@ export const scrapeJinxxy: Adapter = async ({ profileHtml, config, limit }) => {
         const username = listing.user_username ?? user.username ?? "";
         return {
           name: listing.name ?? "",
-          url: new URL(`/${username}/${listing.url ?? ""}`, "https://jinxxy.com").toString(),
+          url: listing.url?.startsWith("https://")
+            ? listing.url
+            : new URL(`/${username}/${listing.url ?? ""}`, "https://jinxxy.com").toString(),
           thumbnail: listing.thumbnails?.[0]?.url ?? "",
           publishedAt: toIsoDate(listing.created_at),
         };
