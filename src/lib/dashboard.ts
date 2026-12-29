@@ -20,6 +20,7 @@ export interface Creator {
   profilePreview?: string;
   source: AdapterName;
   products: Product[];
+  trackingStartedAt?: string;
   fetchedAt: string;
   stale?: boolean;
 }
@@ -38,12 +39,26 @@ function validDate(value: string | undefined): string | undefined {
   return value && !Number.isNaN(Date.parse(value)) ? value : undefined;
 }
 
-export function productDate(product: Product): ProductDate | undefined {
+// Older snapshots only recorded observation times on individual products.
+export function trackingStart(creator: Creator): string {
+  if (creator.trackingStartedAt) return creator.trackingStartedAt;
+  let earliest: string | undefined;
+  for (const { firstSeenAt } of creator.products) {
+    if (firstSeenAt && (!earliest || Date.parse(firstSeenAt) < Date.parse(earliest))) {
+      earliest = firstSeenAt;
+    }
+  }
+  return earliest ?? creator.fetchedAt;
+}
+
+export function productDate(product: Product, trackingStartedAt?: string): ProductDate | undefined {
   const publishedAt = validDate(product.publishedAt);
   if (publishedAt) return { value: publishedAt, source: "published" };
   const thumbnailModifiedAt = validDate(product.thumbnailModifiedAt);
   if (thumbnailModifiedAt) return { value: thumbnailModifiedAt, source: "thumbnail-updated" };
   const firstSeenAt = validDate(product.firstSeenAt);
+  // The initial catalog could have been on sale for years before we saw it.
+  if (firstSeenAt && trackingStartedAt && Date.parse(firstSeenAt) <= Date.parse(trackingStartedAt)) return undefined;
   return firstSeenAt ? { value: firstSeenAt, source: "first-seen" } : undefined;
 }
 
@@ -82,6 +97,7 @@ export function parseDashboardData(value: unknown): DashboardData {
       !isHttpUrl(candidate.url) ||
       !adapterNames.includes(candidate.source as AdapterName) ||
       !isDate(candidate.fetchedAt) ||
+      (candidate.trackingStartedAt !== undefined && !isDate(candidate.trackingStartedAt)) ||
       !Array.isArray(candidate.products) ||
       candidate.products.length === 0
     ) {
@@ -131,6 +147,7 @@ export function parseDashboardData(value: unknown): DashboardData {
       ...(isPreview(candidate.profilePreview) ? { profilePreview: candidate.profilePreview } : {}),
       source: candidate.source as AdapterName,
       products,
+      ...(typeof candidate.trackingStartedAt === "string" ? { trackingStartedAt: candidate.trackingStartedAt } : {}),
       fetchedAt: candidate.fetchedAt,
       ...(candidate.stale === true ? { stale: true } : {}),
     };

@@ -1,5 +1,6 @@
 import creatorConfig from "../../creators.json";
 import type { AdapterName } from "../../src/lib/dashboard.js";
+import type { StorefrontConfig } from "../../src/lib/storefront.js";
 
 export interface GenericSelectors {
   creatorName?: string;
@@ -11,9 +12,7 @@ export interface GenericSelectors {
   date?: string;
 }
 
-export interface CreatorConfig {
-  url: string;
-  productsUrl?: string;
+export interface CreatorConfig extends StorefrontConfig {
   adapter?: AdapterName;
   name?: string;
   profileImage?: string;
