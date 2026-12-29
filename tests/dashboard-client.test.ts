@@ -35,6 +35,23 @@ test("dashboard client renders loading, success, and stale creator states", asyn
   assert.match(document.querySelector("#dashboard")?.textContent ?? "", /Cached/);
 });
 
+test("latest cards request prepared previews first and fall back once to originals", async () => {
+  const document = shell();
+  const data = structuredClone(fixture);
+  const creator = data.creators[0];
+  const id = "a".repeat(64);
+  Object.assign(creator, { profilePreview: id });
+  Object.assign(creator.products[0], { preview: id });
+  await loadDashboard(document, "https://worker.example/dashboard.json", async () => Response.json(data));
+  const images = [...document.querySelectorAll("img")];
+  assert.equal(images.length, 4);
+  for (const image of images) assert.equal(image.src, `https://worker.example/images/${id}.webp`);
+  assert.equal(images[0].loading, "eager");
+  assert.equal(images[3].loading, "lazy");
+  images[0].dispatchEvent(new document.defaultView!.Event("error"));
+  assert.equal(images[0].src, creator.products[0].thumbnail);
+});
+
 test("dashboard client renders an empty dashboard", async () => {
   const document = shell();
   await loadDashboard(document, "https://worker.example/dashboard.json", async () => Response.json({ ...fixture, creators: [] }));

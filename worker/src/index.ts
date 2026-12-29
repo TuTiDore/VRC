@@ -3,6 +3,7 @@ import { creators } from "./config.js";
 import { extractCreator } from "./extract.js";
 import { refreshDashboard } from "./refresh.js";
 import { KvDashboardStore } from "./store.js";
+import { preparePreviews } from "./previews.js";
 
 const CACHE_TTL_SECONDS = 300;
 
@@ -58,11 +59,19 @@ async function dashboardResponse(request: Request, env: CloudflareEnv): Promise<
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname !== "/dashboard.json") return Response.json({ error: "Not found" }, { status: 404 });
+    const preview = /^\/images\/[a-f0-9]{64}\.webp$/.test(url.pathname);
+    if (!preview && url.pathname !== "/dashboard.json") return Response.json({ error: "Not found" }, { status: 404 });
     if (request.method !== "GET") {
       return Response.json({ error: "Method not allowed" }, { status: 405, headers: { Allow: "GET" } });
     }
     try {
+      if (preview) {
+        const bytes = await env.DASHBOARD.get(url.pathname.slice(1), { type: "arrayBuffer", cacheTtl: 86400 });
+        if (!bytes) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+        return new Response(bytes, {
+          headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=604800, immutable" },
+        });
+      }
       return withCors(await dashboardResponse(request, env), request.headers.get("Origin"), env);
     } catch (error) {
       console.error(JSON.stringify({ event: "dashboard_read_failed", message: error instanceof Error ? error.message : String(error) }));
@@ -78,7 +87,13 @@ export default {
       const result = await refreshDashboard(
         creators,
         previous,
-        store,
+        {
+          read: () => store.read(),
+          async publish(data) {
+            await preparePreviews(data, env, previous);
+            await store.publish(data);
+          },
+        },
         () => puppeteer.launch(env.BROWSER),
         { extract: extractCreator },
       );

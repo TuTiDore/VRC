@@ -7,6 +7,7 @@
 		"nodejs_compat"
 	],
 	"workers_dev": true,
+	"images": { "binding": "IMAGES" },
 	"browser": {
 		"binding": "BROWSER"
 	},

@@ -15,7 +15,7 @@ export async function loadDashboard(document: Document, url: string, fetcher: ty
     const response = await fetcher(url, { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`Dashboard request failed (${response.status})`);
     const dashboard = parseDashboardData(await response.json());
-    renderDashboard(document, root, dashboard);
+    renderDashboard(document, root, dashboard, new URL(url, document.baseURI || undefined).origin);
     status.dataset.state = "loaded";
     status.hidden = true;
   } catch (error) {
