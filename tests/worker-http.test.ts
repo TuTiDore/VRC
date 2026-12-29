@@ -94,7 +94,11 @@ test("refresh stores static WebPs, reuses them, and serves only prepared keys", 
       }),
     },
   } as never;
-  const fetcher = async () => new Response("original");
+  const fetcher = async (_url: unknown, init?: { redirect?: string }) => {
+    // Workers only accepts "manual" and "follow"; don't follow untrusted redirects.
+    assert.equal(init?.redirect, "manual");
+    return new Response("original");
+  };
   await preparePreviews(data, env, null, fetcher);
   assert.equal(files.size, 2);
   const next = structuredClone(fixture);
